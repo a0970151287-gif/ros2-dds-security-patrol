@@ -1,0 +1,84 @@
+flowchart LR
+  subgraph ATK["① 攻擊手法（承圖 1）"]
+    direction TB
+    A3["A3 跨頻道簽章混淆"]
+    A2["A2 側錄重放"]
+    A4["A4 授權劫持"]
+    A6["A6 檔案／供應鏈篡改"]
+    A1["A1 未授權注入／模組冒名"]
+    A5["A5 資源耗盡 DoS／DDoS"]
+  end
+
+  subgraph PREV["② 第 1 層：預防 —— 讓攻擊根本進不來（根治）"]
+    direction TB
+    P3["<b>P3 簽章 envelope v3</b><br/>ts + nonce + channel 綁定<br/>+ ReplayCache TTL + QoS RELIABLE<br/><i>封住 W8</i>"]
+    P2["<b>P2 安全參數宣告 read_only</b><br/>ParameterDescriptor read_only=True<br/><i>封住 W7</i>"]
+    P4["<b>P4 檔案完整性驗章</b><br/>模型／buffer 的 .sha256.hmac<br/>+ keystore 權限收斂<br/><i>封住 W10</i>"]
+    P1["<b>P1 SROS2 Enforce</b><br/>keystore 認證 + permissions.xml 存取控制<br/>+ governance 加密<br/><i>封住 W1 W2 W3 W4 W5 W6</i>"]
+  end
+
+  subgraph DET["③ 第 2 層：偵測 —— 進來了要看得見"]
+    direction TB
+    D1["<b>D1 開機快照白名單</b><br/>移除 regex 前綴比對，只信名單<br/><i>抓 N2 N5</i>"]
+    D2["<b>D2 行為層偵測</b><br/>物理速度門檻／未授權 publisher／<br/>cmd-odom-scan 一致性<br/><i>補 W6 無法簽章的缺口</i>"]
+    D3["<b>D3 Zeek 流量監控</b><br/>UDP 7400-7600 RTPS 封包<br/><i>跨主機才看得到的證據</i>"]
+  end
+
+  subgraph RSP["④ 第 3 層：反應 —— 看見了要擋得住"]
+    direction TB
+    R1["<b>R1 cascade 斷路器</b><br/>resume timer 不被 alert 重置<br/>+ 120 秒 quiet window<br/><i>封住 W9</i>"]
+    R2["<b>R2 service 速率限制</b><br/>5 秒 rate-limit<br/>+ reload service 預設關閉"]
+    R3["<b>R3 DDoS 來源封鎖</b><br/>速率門檻觸發防火牆 drop"]
+  end
+
+  subgraph RES["⑤ 現況"]
+    direction TB
+    OK["✅ <b>完全擋下</b><br/>A2 A3 A4 已回測確認"]
+    MID["🟡 <b>緩解中，根治需 SROS2 Enforce</b><br/>A1 A5 的 /cmd_vel /scan /odom 部分"]
+    OUT["⚪ <b>範圍外（密碼學前提）</b><br/>HMAC 密鑰本身外洩"]
+  end
+
+  A1 --> P1
+  A1 --> D1
+  A1 --> D2
+  A2 --> P3
+  A3 --> P3
+  A4 --> P2
+  A5 --> R1
+  A5 --> R2
+  A5 --> R3
+  A5 --> D3
+  A6 --> P4
+
+  P2 --> OK
+  P3 --> OK
+  R1 --> OK
+  R2 --> OK
+  P4 --> OK
+  P1 --> MID
+  D1 --> MID
+  D2 --> MID
+  D3 --> MID
+  R3 --> MID
+  P1 -.-> OUT
+
+  THESIS["🧭 <b>設計主張：預防優於反應</b><br/>偵測＋反應是<b>行為層補丁</b>，攻擊者改一下參數就能繞過；<br/>SROS2 Enforce 是<b>傳輸層根治</b>，沒有憑證就連 topic 都看不到。<br/>→ 本研究把 D／R 當過渡，把 P1 當終局解。"]
+  PREV -.-> THESIS
+
+  classDef atk fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#111827
+  classDef prev fill:#dcfce7,stroke:#16a34a,stroke-width:2.5px,color:#14532d
+  classDef det fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#111827
+  classDef rsp fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#111827
+  classDef ok fill:#bbf7d0,stroke:#15803d,stroke-width:2.5px,color:#14532d
+  classDef mid fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#111827
+  classDef out fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#475569
+  classDef thesis fill:#fff7ed,stroke:#ea580c,stroke-width:2.5px,color:#7c2d12
+
+  class A1,A2,A3,A4,A5,A6 atk
+  class P1,P2,P3,P4 prev
+  class D1,D2,D3 det
+  class R1,R2,R3 rsp
+  class OK ok
+  class MID mid
+  class OUT out
+  class THESIS thesis
