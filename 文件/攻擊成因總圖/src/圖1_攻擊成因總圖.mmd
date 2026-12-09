@@ -1,0 +1,83 @@
+flowchart LR
+  subgraph PRE["⓪ 前提"]
+    F["🚪 攻擊者能力 L1<br/>未授權程式取得同 LAN、<br/>同 ROS_DOMAIN_ID 立足點<br/><b>且不持有任何密鑰</b>"]
+  end
+
+  subgraph WK["① 根本弱點 —— ROS2 / DDS 的結構性問題（為什麼打得進去）"]
+    direction TB
+    W1["<b>W1</b> RTPS 無來源身分驗證<br/>同 DOMAIN_ID 即可 pub／sub<br/><i>CWE-306 · DDS 傳輸層</i>"]
+    W2["<b>W2</b> Discovery 完全開放<br/>SPDP／SEDP multicast<br/>可列舉全部節點與 topic<br/><i>DDS 發現層</i>"]
+    W3["<b>W3</b> RTPS 預設明文<br/>未啟用 governance 加密<br/>→ 封包可側錄<br/><i>DDS 傳輸層</i>"]
+    W4["<b>W4</b> SROS2 預設不啟用<br/>Permissive 只記錄不阻擋<br/>permissions.xml 可被替換或推斷<br/><i>存取控制層 · CCS 2022 V1–V4</i>"]
+    W5["<b>W5</b> last-writer-wins 語意<br/>DDS 無 publisher 權威性概念<br/><i>DDS QoS 層</i>"]
+    W6["<b>W6</b> 非 String 訊息型別<br/>無法攜帶應用層簽章<br/>Twist／LaserScan／Odometry<br/><i>ROS2 應用層</i>"]
+    W7["<b>W7</b> 內建 service 預設開放<br/>set_parameters 未宣告 read_only<br/><i>CWE-285 · ROS2 應用層</i>"]
+    W8["<b>W8</b> 自建 HMAC 設計缺陷<br/>簽章未綁 ts／nonce／channel<br/><i>CWE-294 · 應用層自建驗證</i>"]
+    W9["<b>W9</b> 偵測→自動反應鏈<br/>本身就是可觸發的介面<br/><i>CWE-841 · 結構性</i>"]
+    W10["<b>W10</b> 檔案無完整性驗證<br/>模型／replay buffer pickle<br/>keystore 權限過寬<br/><i>CWE-502 · OS 檔案層</i>"]
+  end
+
+  subgraph AT["② 衍生的攻擊手法（所以能做什麼）"]
+    direction TB
+    A1["<b>A1 未授權注入／模組冒名</b><br/>✅ 已實測：N2 N5 N6 N7 N13"]
+    A2["<b>A2 側錄重放 Replay</b><br/>✅ 已實測：N1 N3"]
+    A3["<b>A3 跨頻道簽章混淆</b><br/>✅ 已實測：N4"]
+    A4["<b>A4 授權劫持</b><br/>✅ 已實測：N14"]
+    A5["<b>A5 資源耗盡 DoS／DDoS</b><br/>✅ 已實測：N19 N20 N21 N23 N24"]
+    A6["<b>A6 檔案／供應鏈篡改</b><br/>⚪ 已修補，未實測"]
+  end
+
+  subgraph CS["③ 後果（所以這件事很嚴重）"]
+    direction TB
+    C1["<b>C1 控制權失守</b><br/>衝撞／離開管制區<br/><i>Integrity + Availability</i>"]
+    C2["<b>C2 感知失真</b><br/>決策建立在假資料上<br/><i>Integrity</i>"]
+    C3["<b>C3 偵測層致盲</b><br/>後續攻擊全無告警<br/><i>整條防線失效</i>"]
+    C4["<b>C4 可用性歸零</b><br/>機器人永久停擺<br/><i>Availability</i>"]
+    C5["<b>C5 權限提升／任意程式執行</b><br/>→ 取得密鑰<br/>→ 簽章鏈全面失效<br/><i>Confidentiality + 鏈式升級</i>"]
+  end
+
+  PRE ==> WK
+
+  W1 --> A1
+  W1 --> A5
+  W2 --> A1
+  W2 --> A5
+  W3 --> A2
+  W4 --> A1
+  W4 --> A4
+  W5 --> A1
+  W6 --> A1
+  W7 --> A4
+  W8 --> A2
+  W8 --> A3
+  W9 --> A5
+  W10 --> A6
+
+  A1 --> C1
+  A1 --> C2
+  A1 --> C3
+  A2 --> C3
+  A2 --> C4
+  A3 --> C4
+  A4 --> C3
+  A4 --> C5
+  A5 --> C4
+  A6 --> C5
+  A6 --> C1
+
+  NOTE["⚠️ <b>鏈式升級</b><br/>一旦走到 C5、取得 HMAC 密鑰，<br/>A1～A3 全部重新成立<br/>→ 簽章防線整體失效"]
+  C5 -.-> NOTE
+
+  classDef pre fill:#1f2937,stroke:#111827,stroke-width:2px,color:#f9fafb
+  classDef weak fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#111827
+  classDef atk fill:#fee2e2,stroke:#dc2626,stroke-width:2.5px,color:#111827
+  classDef atkgrey fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,color:#475569
+  classDef cons fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#111827
+
+  class F pre
+  class W1,W2,W3,W4,W5,W6,W7,W8,W9,W10 weak
+  class A1,A2,A3,A4,A5 atk
+  class A6 atkgrey
+  class C1,C2,C3,C4,C5 cons
+  classDef note fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#7c2d12,stroke-dasharray:4 3
+  class NOTE note

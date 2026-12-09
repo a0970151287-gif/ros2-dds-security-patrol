@@ -1,0 +1,44 @@
+flowchart TB
+  S0["<b>S0 取得立足點</b><br/>接上同一 LAN／設成同一 ROS_DOMAIN_ID<br/><i>真實情境：工廠 Wi-Fi、維運筆電、被入侵的同網段 IoT</i>"]
+  S1["<b>S1 偵察 Reconnaissance</b><br/>ros2 node list／topic list 列舉完整節點圖<br/>看出誰發 /cmd_vel、誰訂 /security/alerts"]
+  S2["<b>S2 側錄 Capture</b><br/>訂閱 /security/heartbeat 與 /security/alerts<br/>收下一筆<b>帶合法 HMAC 簽章</b>的訊息"]
+  S3["<b>S3 分析 Analysis</b><br/>比對多筆訊息 → 發現 envelope<br/>沒有時間戳、沒有流水號、沒有頻道欄位"]
+  S4["<b>S4 注入／重放 Injection</b><br/>把側錄到的訊息原樣重播，<br/>或以未授權身分直接 publish"]
+  S5["<b>S5 維持致盲 Persistence</b><br/>持續重放心跳 → IDS 以為 monitor 還活著<br/>→ 真正的攻擊全程不會觸發告警"]
+  S6["<b>S6 擴散／權限升級 Escalation</b><br/>改參數關掉偵測、或覆寫模型檔取得程式執行<br/>→ 讀出 HMAC 密鑰"]
+  S7["<b>🎯 達成目標</b><br/>控制權失守／永久停擺／偵測層全盲"]
+
+  W_S1["利用 <b>W2</b><br/>Discovery 完全開放"]
+  W_S2["利用 <b>W1 W3</b><br/>無身分驗證 + 明文"]
+  W_S3["利用 <b>W8</b><br/>簽章未綁 ts／nonce／channel"]
+  W_S4["利用 <b>W1 W5 W6 W8</b><br/>無驗證 + last-writer-wins"]
+  W_S5["利用 <b>W8</b><br/>重放無法被識別"]
+  W_S6["利用 <b>W7 W10</b><br/>service 開放 + 檔案無驗章"]
+
+  E_S4["📄 實測證據<br/>N1 N3：重放 30／8 次<br/>IDS 告警 <b>0</b> 次<br/>patrol 35 秒內 <b>0</b> 次恢復"]
+  E_S5["📄 實測證據<br/>N4：patrol 停車理由印出<br/><code>hb|1779976511.662</code><br/>（心跳格式被當成警報）"]
+  E_S6["📄 實測證據<br/>N14：whitelist 被改成 [*]<br/>→ 偵測層被合法關閉"]
+
+  S0 --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
+  S6 -.->|"拿到密鑰後回頭重打，<br/>這次簽章完全合法"| S4
+
+  W_S1 -.-> S1
+  W_S2 -.-> S2
+  W_S3 -.-> S3
+  W_S4 -.-> S4
+  W_S5 -.-> S5
+  W_S6 -.-> S6
+
+  S4 -.-> E_S4
+  S5 -.-> E_S5
+  S6 -.-> E_S6
+
+  classDef stage fill:#fee2e2,stroke:#dc2626,stroke-width:2.5px,color:#111827
+  classDef goal fill:#991b1b,stroke:#7f1d1d,stroke-width:2.5px,color:#ffffff
+  classDef weak fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#111827
+  classDef ev fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+
+  class S0,S1,S2,S3,S4,S5,S6 stage
+  class S7 goal
+  class W_S1,W_S2,W_S3,W_S4,W_S5,W_S6 weak
+  class E_S4,E_S5,E_S6 ev
